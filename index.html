@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式化學週期表 (Interactive Periodic Table)</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f8f9fa;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+            margin-bottom: 30px;
+        }
+
+        /* 週期表 CSS Grid 網格設定 (增加到 10 列以容納鑭系/錒系) */
+        .periodic-table {
+            display: grid;
+            grid-template-columns: repeat(18, minmax(40px, 60px));
+            grid-template-rows: repeat(10, minmax(40px, 60px));
+            gap: 6px;
+            justify-content: center;
+        }
+
+        /* 個別元素按鈕樣式 */
+        .element {
+            background-color: #ffffff;
+            border: 2px solid #e0e0e0;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            position: relative;
+        }
+
+        /* 區塊顏色分類 */
+        .s-block { border-top: 4px solid #ff7675; }
+        .p-block { border-top: 4px solid #74b9ff; }
+        .d-block { border-top: 4px solid #ffeaa7; }
+        .f-block { border-top: 4px solid #a29bfe; }
+
+        .element:hover {
+            transform: scale(1.15);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+            z-index: 10;
+            border-color: #2c3e50;
+        }
+
+        .element .number {
+            font-size: 0.7em;
+            color: #7f8c8d;
+            position: absolute;
+            top: 4px;
+            left: 6px;
+        }
+
+        .element .symbol {
+            font-size: 1.4em;
+            font-weight: bold;
+            color: #2c3e50;
+            margin-top: 8px;
+        }
+
+        /* 彈出視窗 (Modal) 樣式 */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 100;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(3px);
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background-color: #fff;
+            padding: 30px 40px;
+            border-radius: 12px;
+            width: 90%;
+            max-width: 450px;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 20px;
+            color: #95a5a6;
+            font-size: 28px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: color 0.2s;
+        }
+
+        .close-btn:hover {
+            color: #e74c3c;
+        }
+
+        .modal-title {
+            margin-top: 0;
+            color: #2c3e50;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+        }
+
+        .info-row {
+            margin: 15px 0;
+            line-height: 1.6;
+        }
+
+        .info-label {
+            font-weight: bold;
+            color: #34495e;
+            display: inline-block;
+            width: 160px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>互動式化學週期表</h1>
+    
+    <div id="periodic-table" class="periodic-table"></div>
+
+    <div id="element-modal" class="modal">
+        <div class="modal-content">
+            <span class="close-btn" id="close-btn">&times;</span>
+            <h2 id="modal-title" class="modal-title">元素名稱</h2>
+            <div class="info-row">
+                <span class="info-label">原子序 (Atomic No.)：</span>
+                <span id="modal-number"></span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">晶體結構 (Structure)：</span>
+                <span id="modal-crystal"></span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">電子組態 (Electron)：</span>
+                <span id="modal-electron"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 完整 118 元素資料陣列
+        // 格式：[原子序, "符號", "名稱", 欄位(Col), 週期(Row), "晶體結構", "電子組態", "區塊"]
+        const rawElementData = [
+            // 週期 1
+            [1, "H", "氫 (Hydrogen)", 1, 1, "Simple Hexagonal", "1s¹", "s-block"],
+            [2, "He", "氦 (Helium)", 18, 1, "HCP (Hexagonal Close-Packed)", "1s²", "s-block"],
+            // 週期 2
+            [3, "Li", "鋰 (Lithium)", 1, 2, "BCC (Body-Centered Cubic)", "[He] 2s¹", "s-block"],
+            [4, "Be", "鈹 (Beryllium)", 2, 2, "HCP (Hexagonal Close-Packed)", "[He] 2s²", "s-block"],
+            [5, "B", "硼 (Boron)", 13, 2, "Rhombohedral", "[He] 2s² 2p¹", "p-block"],
+            [6, "C", "碳 (Carbon)", 14, 2, "Hexagonal / Diamond (FCC)", "[He] 2s² 2p²", "p-block"],
+            [7, "N", "氮 (Nitrogen)", 15, 2, "Hexagonal", "[He] 2s² 2p³", "p-block"],
+            [8, "O", "氧 (Oxygen)", 16, 2, "Simple Cubic", "[He] 2s² 2p⁴", "p-block"],
+            [9, "F", "氟 (Fluorine)", 17, 2, "Monoclinic", "[He] 2s² 2p⁵", "p-block"],
+            [10, "Ne", "氖 (Neon)", 18, 2, "FCC (Face-Centered Cubic)", "[He] 2s² 2p⁶", "p-block"],
+            // 週期 3
+            [11, "Na", "鈉 (Sodium)", 1, 3, "BCC (Body-Centered Cubic)", "[Ne] 3s¹", "s-block"],
+            [12, "Mg", "鎂 (Magnesium)", 2, 3, "HCP (Hexagonal Close-Packed)", "[Ne] 3s²", "s-block"],
+            [13, "Al", "鋁 (Aluminum)", 13, 3, "FCC (Face-Centered Cubic)", "[Ne] 3s² 3p¹", "p-block"],
+            [14, "Si", "矽 (Silicon)", 14, 3, "Diamond Cubic (FCC)", "[Ne] 3s² 3p²", "p-block"],
+            [15, "P", "磷 (Phosphorus)", 15, 3, "Monoclinic / Cubic", "[Ne] 3s² 3p³", "p-block"],
+            [16, "S", "硫 (Sulfur)", 16, 3, "Orthorhombic", "[Ne] 3s² 3p⁴", "p-block"],
+            [17, "Cl", "氯 (Chlorine)", 17, 3, "Orthorhombic", "[Ne] 3s² 3p⁵", "p-block"],
+            [18, "Ar", "氬 (Argon)", 18, 3, "FCC (Face-Centered Cubic)", "[Ne] 3s² 3p⁶", "p-block"],
+            // 週期 4
+            [19, "K", "鉀 (Potassium)", 1, 4, "BCC (Body-Centered Cubic)", "[Ar] 4s¹", "s-block"],
+            [20, "Ca", "鈣 (Calcium)", 2, 4, "FCC (Face-Centered Cubic)", "[Ar] 4s²", "s-block"],
+            [21, "Sc", "鈧 (Scandium)", 3, 4, "HCP (Hexagonal Close-Packed)", "[Ar] 3d¹ 4s²", "d-block"],
+            [22, "Ti", "鈦 (Titanium)", 4, 4, "HCP (Hexagonal Close-Packed)", "[Ar] 3d² 4s²", "d-block"],
+            [23, "V", "釩 (Vanadium)", 5, 4, "BCC (Body-Centered Cubic)", "[Ar] 3d³ 4s²", "d-block"],
+            [24, "Cr", "鉻 (Chromium)", 6, 4, "BCC (Body-Centered Cubic)", "[Ar] 3d⁵ 4s¹", "d-block"],
+            [25, "Mn", "錳 (Manganese)", 7, 4, "Body-Centered Tetragonal", "[Ar] 3d⁵ 4s²", "d-block"],
+            [26, "Fe", "鐵 (Iron)", 8, 4, "BCC (Body-Centered Cubic)", "[Ar] 3d⁶ 4s²", "d-block"],
+            [27, "Co", "鈷 (Cobalt)", 9, 4, "HCP (Hexagonal Close-Packed)", "[Ar] 3d⁷ 4s²", "d-block"],
+            [28, "Ni", "鎳 (Nickel)", 10, 4, "FCC (Face-Centered Cubic)", "[Ar] 3d⁸ 4s²", "d-block"],
+            [29, "Cu", "銅 (Copper)", 11, 4, "FCC (Face-Centered Cubic)", "[Ar] 3d¹⁰ 4s¹", "d-block"],
+            [30, "Zn", "鋅 (Zinc)", 12, 4, "HCP (Hexagonal Close-Packed)", "[Ar] 3d¹⁰ 4s²", "d-block"],
+            [31, "Ga", "鎵 (Gallium)", 13, 4, "Orthorhombic", "[Ar] 3d¹⁰ 4s² 3p¹", "p-block"],
+            [32, "Ge", "鍺 (Germanium)", 14, 4, "Diamond Cubic (FCC)", "[Ar] 3d¹⁰ 4s² 3p²", "p-block"],
+            [33, "As", "砷 (Arsenic)", 15, 4, "Rhombohedral", "[Ar] 3d¹⁰ 4s² 3p³", "p-block"],
+            [34, "Se", "硒 (Selenium)", 16, 4, "Hexagonal", "[Ar] 3d¹⁰ 4s² 3p⁴", "p-block"],
+            [35, "Br", "溴 (Bromine)", 17, 4, "Orthorhombic", "[Ar] 3d¹⁰ 4s² 3p⁵", "p-block"],
+            [36, "Kr", "氪 (Krypton)", 18, 4, "FCC (Face-Centered Cubic)", "[Ar] 3d¹⁰ 4s² 3p⁶", "p-block"],
+            // 週期 5
+            [37, "Rb", "銣 (Rubidium)", 1, 5, "BCC (Body-Centered Cubic)", "[Kr] 5s¹", "s-block"],
+            [38, "Sr", "鍶 (Strontium)", 2, 5, "FCC (Face-Centered Cubic)", "[Kr] 5s²", "s-block"],
+            [39, "Y", "釔 (Yttrium)", 3, 5, "HCP (Hexagonal Close-Packed)", "[Kr] 4d¹ 5s²", "d-block"],
+            [40, "Zr", "鋯 (Zirconium)", 4, 5, "HCP (Hexagonal Close-Packed)", "[Kr] 4d² 5s²", "d-block"],
+            [41, "Nb", "鈮 (Niobium)", 5, 5, "BCC (Body-Centered Cubic)", "[Kr] 4d⁴ 5s¹", "d-block"],
+            [42, "Mo", "鉬 (Molybdenum)", 6, 5, "BCC (Body-Centered Cubic)", "[Kr] 4d⁵ 5s¹", "d-block"],
+            [43, "Tc", "鎝 (Technetium)", 7, 5, "HCP (Hexagonal Close-Packed)", "[Kr] 4d⁵ 5s²", "d-block"],
+            [44, "Ru", "釕 (Ruthenium)", 8, 5, "HCP (Hexagonal Close-Packed)", "[Kr] 4d⁷ 5s¹", "d-block"],
+            [45, "Rh", "銠 (Rhodium)", 9, 5, "FCC (Face-Centered Cubic)", "[Kr] 4d⁸ 5s¹", "d-block"],
+            [46, "Pd", "鈀 (Palladium)", 10, 5, "FCC (Face-Centered Cubic)", "[Kr] 4d¹⁰", "d-block"],
+            [47, "Ag", "銀 (Silver)", 11, 5, "FCC (Face-Centered Cubic)", "[Kr] 4d¹⁰ 5s¹", "d-block"],
+            [48, "Cd", "鎘 (Cadmium)", 12, 5, "HCP (Hexagonal Close-Packed)", "[Kr] 4d¹⁰ 5s²", "d-block"],
+            [49, "In", "銦 (Indium)", 13, 5, "Tetragonal", "[Kr] 4d¹⁰ 5s² 5p¹", "p-block"],
+            [50, "Sn", "錫 (Tin)", 14, 5, "Tetragonal / Diamond", "[Kr] 4d¹⁰ 5s² 5p²", "p-block"],
+            [51, "Sb", "銻 (Antimony)", 15, 5, "Rhombohedral", "[Kr] 4d¹⁰ 5s² 5p³", "p-block"],
+            [52, "Te", "碲 (Tellurium)", 16, 5, "Hexagonal", "[Kr] 4d¹⁰ 5s² 5p⁴", "p-block"],
+            [53, "I", "碘 (Iodine)", 17, 5, "Orthorhombic", "[Kr] 4d¹⁰ 5s² 5p⁵", "p-block"],
+            [54, "Xe", "氙 (Xenon)", 18, 5, "FCC (Face-Centered Cubic)", "[Kr] 4d¹⁰ 5s² 5p⁶", "p-block"],
+            // 週期 6
+            [55, "Cs", "銫 (Cesium)", 1, 6, "BCC (Body-Centered Cubic)", "[Xe] 6s¹", "s-block"],
+            [56, "Ba", "鋇 (Barium)", 2, 6, "BCC (Body-Centered Cubic)", "[Xe] 6s²", "s-block"],
+            [72, "Hf", "鉿 (Hafnium)", 4, 6, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁴ 5d² 6s²", "d-block"],
+            [73, "Ta", "鉭 (Tantalum)", 5, 6, "BCC (Body-Centered Cubic)", "[Xe] 4f¹⁴ 5d³ 6s²", "d-block"],
+            [74, "W", "鎢 (Tungsten)", 6, 6, "BCC (Body-Centered Cubic)", "[Xe] 4f¹⁴ 5d⁴ 6s²", "d-block"],
+            [75, "Re", "錸 (Rhenium)", 7, 6, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁴ 5d⁵ 6s²", "d-block"],
+            [76, "Os", "鋨 (Osmium)", 8, 6, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁴ 5d⁶ 6s²", "d-block"],
+            [77, "Ir", "銥 (Iridium)", 9, 6, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 5d⁷ 6s²", "d-block"],
+            [78, "Pt", "鉑 (Platinum)", 10, 6, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 5d⁹ 6s¹", "d-block"],
+            [79, "Au", "金 (Gold)", 11, 6, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 5d¹⁰ 6s¹", "d-block"],
+            [80, "Hg", "汞 (Mercury)", 12, 6, "Rhombohedral", "[Xe] 4f¹⁴ 5d¹⁰ 6s²", "d-block"],
+            [81, "Tl", "鉈 (Thallium)", 13, 6, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p¹", "p-block"],
+            [82, "Pb", "鉛 (Lead)", 14, 6, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p²", "p-block"],
+            [83, "Bi", "鉍 (Bismuth)", 15, 6, "Rhombohedral", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p³", "p-block"],
+            [84, "Po", "釙 (Polonium)", 16, 6, "Simple Cubic", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁴", "p-block"],
+            [85, "At", "砈 (Astatine)", 17, 6, "Unknown (未知)", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁵", "p-block"],
+            [86, "Rn", "氡 (Radon)", 18, 6, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 5d¹⁰ 6s² 6p⁶", "p-block"],
+            // 週期 7
+            [87, "Fr", "鍅 (Francium)", 1, 7, "BCC (Body-Centered Cubic)", "[Rn] 7s¹", "s-block"],
+            [88, "Ra", "鐳 (Radium)", 2, 7, "BCC (Body-Centered Cubic)", "[Rn] 7s²", "s-block"],
+            [104, "Rf", "鑪 (Rutherfordium)", 4, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d² 7s²", "d-block"],
+            [105, "Db", "𨧀 (Dubnium)", 5, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d³ 7s²", "d-block"],
+            [106, "Sg", "𨭎 (Seaborgium)", 6, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁴ 7s²", "d-block"],
+            [107, "Bh", "𨨏 (Bohrium)", 7, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁵ 7s²", "d-block"],
+            [108, "Hs", "𨭆 (Hassium)", 8, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁶ 7s²", "d-block"],
+            [109, "Mt", "䥑 (Meitnerium)", 9, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁷ 7s²", "d-block"],
+            [110, "Ds", "鐽 (Darmstadtium)", 10, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁸ 7s²", "d-block"],
+            [111, "Rg", "錀 (Roentgenium)", 11, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d⁹ 7s²", "d-block"],
+            [112, "Cn", "鎶 (Copernicium)", 12, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s²", "d-block"],
+            [113, "Nh", "鉨 (Nihonium)", 13, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p¹", "p-block"],
+            [114, "Fl", "鈇 (Flerovium)", 14, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p²", "p-block"],
+            [115, "Mc", "鏌 (Moscovium)", 15, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p³", "p-block"],
+            [116, "Lv", "鉝 (Livermorium)", 16, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁴", "p-block"],
+            [117, "Ts", "鿬 (Tennessine)", 17, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁵", "p-block"],
+            [118, "Og", "鿫 (Oganesson)", 18, 7, "Unknown (未知)", "[Rn] 5f¹⁴ 6d¹⁰ 7s² 7p⁶", "p-block"],
+            
+            // 鑭系元素 (排在第 9 列，從第 4 欄開始)
+            [57, "La", "鑭 (Lanthanum)", 4, 9, "Double HCP", "[Xe] 5d¹ 6s²", "f-block"],
+            [58, "Ce", "鈰 (Cerium)", 5, 9, "FCC (Face-Centered Cubic)", "[Xe] 4f¹ 5d¹ 6s²", "f-block"],
+            [59, "Pr", "鐠 (Praseodymium)", 6, 9, "Double HCP", "[Xe] 4f³ 6s²", "f-block"],
+            [60, "Nd", "釹 (Neodymium)", 7, 9, "Double HCP", "[Xe] 4f⁴ 6s²", "f-block"],
+            [61, "Pm", "鉕 (Promethium)", 8, 9, "Double HCP", "[Xe] 4f⁵ 6s²", "f-block"],
+            [62, "Sm", "釤 (Samarium)", 9, 9, "Rhombohedral", "[Xe] 4f⁶ 6s²", "f-block"],
+            [63, "Eu", "銪 (Europium)", 10, 9, "BCC (Body-Centered Cubic)", "[Xe] 4f⁷ 6s²", "f-block"],
+            [64, "Gd", "釓 (Gadolinium)", 11, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f⁷ 5d¹ 6s²", "f-block"],
+            [65, "Tb", "鋱 (Terbium)", 12, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f⁹ 6s²", "f-block"],
+            [66, "Dy", "鏑 (Dysprosium)", 13, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁰ 6s²", "f-block"],
+            [67, "Ho", "鈥 (Holmium)", 14, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹¹ 6s²", "f-block"],
+            [68, "Er", "鉺 (Erbium)", 15, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹² 6s²", "f-block"],
+            [69, "Tm", "銩 (Thulium)", 16, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹³ 6s²", "f-block"],
+            [70, "Yb", "鐿 (Ytterbium)", 17, 9, "FCC (Face-Centered Cubic)", "[Xe] 4f¹⁴ 6s²", "f-block"],
+            [71, "Lu", "鎦 (Lutetium)", 18, 9, "HCP (Hexagonal Close-Packed)", "[Xe] 4f¹⁴ 5d¹ 6s²", "f-block"],
+            
+            // 錒系元素 (排在第 10 列，從第 4 欄開始)
+            [89, "Ac", "錒 (Actinium)", 4, 10, "FCC (Face-Centered Cubic)", "[Rn] 6d¹ 7s²", "f-block"],
+            [90, "Th", "釷 (Thorium)", 5, 10, "FCC (Face-Centered Cubic)", "[Rn] 6d² 7s²", "f-block"],
+            [91, "Pa", "鏷 (Protactinium)", 6, 10, "Body-Centered Tetragonal", "[Rn] 5f² 6d¹ 7s²", "f-block"],
+            [92, "U", "鈾 (Uranium)", 7, 10, "Orthorhombic", "[Rn] 5f³ 6d¹ 7s²", "f-block"],
+            [93, "Np", "錼 (Neptunium)", 8, 10, "Orthorhombic", "[Rn] 5f⁴ 6d¹ 7s²", "f-block"],
+            [94, "Pu", "鈽 (Plutonium)", 9, 10, "Monoclinic", "[Rn] 5f⁶ 7s²", "f-block"],
+            [95, "Am", "鋂 (Americium)", 10, 10, "Double HCP", "[Rn] 5f⁷ 7s²", "f-block"],
+            [96, "Cm", "鋦 (Curium)", 11, 10, "Double HCP", "[Rn] 5f⁷ 6d¹ 7s²", "f-block"],
+            [97, "Bk", "鉳 (Berkelium)", 12, 10, "Double HCP", "[Rn] 5f⁹ 7s²", "f-block"],
+            [98, "Cf", "鉲 (Californium)", 13, 10, "Double HCP", "[Rn] 5f¹⁰ 7s²", "f-block"],
+            [99, "Es", "鑀 (Einsteinium)", 14, 10, "FCC (Face-Centered Cubic)", "[Rn] 5f¹¹ 7s²", "f-block"],
+            [100, "Fm", "鐨 (Fermium)", 15, 10, "Unknown (未知)", "[Rn] 5f¹² 7s²", "f-block"],
+            [101, "Md", "鍆 (Mendelevium)", 16, 10, "Unknown (未知)", "[Rn] 5f¹³ 7s²", "f-block"],
+            [102, "No", "鍩 (Nobelium)", 17, 10, "Unknown (未知)", "[Rn] 5f¹⁴ 7s²", "f-block"],
+            [103, "Lr", "鐒 (Lawrencium)", 18, 10, "Unknown (未知)", "[Rn] 5f¹⁴ 7s² 7p¹", "f-block"]
+        ];
+
+        const elementsData = rawElementData.map(item => ({
+            number: item[0],
+            symbol: item[1],
+            name: item[2],
+            col: item[3],
+            row: item[4],
+            crystal: item[5],
+            electron: item[6],
+            blockClass: item[7]
+        }));
+
+        const tableContainer = document.getElementById('periodic-table');
+        const modal = document.getElementById('element-modal');
+        const closeBtn = document.getElementById('close-btn');
+
+        elementsData.forEach(data => {
+            const elDiv = document.createElement('div');
+            elDiv.classList.add('element', data.blockClass);
+            
+            elDiv.style.gridColumn = data.col;
+            elDiv.style.gridRow = data.row;
+
+            elDiv.innerHTML = `
+                <div class="number">${data.number}</div>
+                <div class="symbol">${data.symbol}</div>
+            `;
+
+            elDiv.addEventListener('click', () => openModal(data));
+            tableContainer.appendChild(elDiv);
+        });
+
+        function openModal(data) {
+            document.getElementById('modal-title').textContent = `${data.number}. ${data.name}`;
+            document.getElementById('modal-number').textContent = data.number;
+            document.getElementById('modal-crystal').textContent = data.crystal;
+            document.getElementById('modal-electron').textContent = data.electron;
+            modal.style.display = 'flex';
+        }
+
+        closeBtn.addEventListener('click', () => modal.style.display = 'none');
+        window.addEventListener('click', (event) => {
+            if (event.target === modal) modal.style.display = 'none';
+        });
+    </script>
+</body>
+</html>
